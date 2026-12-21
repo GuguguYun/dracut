@@ -788,7 +788,7 @@ static char *expand_runpath(const char *input, const char *src, const Elf64_Ehdr
         regex_t regex;
         regmatch_t rmatch[3]; /* 0: full match, 1: without brackets, 2: with brackets */
 
-        if (regcomp(&regex, "\\$([A-Z]+|\\{([A-Z]+)\\})", REG_EXTENDED) != 0) {
+        if (regcomp(&regex, "\\$([A-Z]+)|\\$\\{([A-Z]+)\\}", REG_EXTENDED) != 0) {
                 log_error("ERROR: Could not compile RUNPATH regex");
                 return NULL;
         }
@@ -810,9 +810,9 @@ static char *expand_runpath(const char *input, const char *src, const Elf64_Ehdr
                 varname_len = rmatch[rgroup].rm_eo - rmatch[rgroup].rm_so;
                 varname = current + offset + rmatch[rgroup].rm_so;
 
-                if (strncmp(varname, "ORIGIN", varname_len) == 0) {
+                if (varname_len == strlen("ORIGIN") && strncmp(varname, "ORIGIN", varname_len) == 0) {
                         varval = dirname_malloc(src);
-                } else if (strncmp(varname, "LIB", varname_len) == 0) {
+                } else if (varname_len == strlen("LIB") && strncmp(varname, "LIB", varname_len) == 0) {
                         varval = strdup(match64 ? "lib64" : "lib");
                 } else {
                         /* If the variable is unrecognised, leave it as-is. */
