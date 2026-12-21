@@ -10,7 +10,7 @@ TEST_DESCRIPTION="test dracut-extractinitrd"
 #DEBUG="1"
 
 test_check() {
-    require_binaries_for_test cpio diff find gzip
+    require_binaries_for_test cpio diff find gzip timeout
 }
 
 # Dummy compressor; wrapper for cat that ignores its argument (-c)
@@ -310,10 +310,41 @@ test_sigpipe() {
     expect_exit_code 141 "$rc"
 }
 
+# Print a newc header for a regular file followed by its name, padded to 4 bytes
+newc_header() {
+    local name="$1"
+    local size="$2"
+    local namesize=$((${#name} + 1))
+
+    printf '070701%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X' \
+        1 $((0100644)) 0 0 1 0 "$size" 0 0 0 0 "$namesize" 0
+    printf '%s\0' "$name"
+    head -c $(((4 - (110 + namesize) % 4) % 4)) /dev/zero
+}
+
+test_offset_past_4gib() {
+    local rc
+
+    # The header and name of "b" end at offset 228 and its size is
+    # 4 GiB - 228, so the next header would be at 4 GiB, past the end of
+    # this small file. Computed in 32 bits, that offset was 0.
+    {
+        newc_header a 3
+        printf 'xyz\0'
+        newc_header b $((0x100000000 - 228))
+    } > "$TESTDIR/offset.img"
+
+    echo "I: Testing a member whose end is at 4 GiB"
+    rc=0
+    timeout 60 dracut-extractinitrd ${DEBUG:+--debug} --list "$TESTDIR/offset.img" > /dev/null || rc=$?
+    expect_exit_code 1 "$rc"
+}
+
 test_run() {
     if [[ ${V-} -ge 1 ]]; then
         echo "found dracut-extractinitrd: $(command -v dracut-extractinitrd)"
     fi
+    test_offset_past_4gib
     for compressor in no_compressor gzip bzip2 lzma xz lzop 'lz4 -l' zstd; do
         if ! command -v "${compressor%% *}" &> /dev/null; then
             echo "I: Skip testing with '$compressor' because the command is missing." >&2
