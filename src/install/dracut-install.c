@@ -680,31 +680,10 @@ static char *search_libdir(const char *libdir, const char *soname, const Elf64_E
         _asprintf(&sysroot_libdir, "%s%s", sysrootdir ?: "", libdir);
         log_debug("Searching '%s' to find %s", sysroot_libdir, soname);
 
-        /* First check for a filename matching the soname. This is likely to
-           succeed and is very much faster than checking the sonames of every
-           library in the directory below. */
-        char *res = check_lib_match(sysroot_libdir, soname, soname, match64, match32);
-        if (res)
-                return res;
-
-        _cleanup_closedir_ DIR *dirp = opendir(sysroot_libdir);
-        if (!dirp)
-                return NULL;
-
-        struct dirent *entry;
-        while ((entry = readdir(dirp)) != NULL) {
-                if (entry->d_type != DT_REG && entry->d_type != DT_LNK)
-                        continue;
-
-                if (fnmatch("*.so*", entry->d_name, 0) != 0)
-                        continue;
-
-                res = check_lib_match(sysroot_libdir, entry->d_name, soname, match64, match32);
-                if (res)
-                        return res;
-        }
-
-        return NULL;
+        /* Like the dynamic linker, only look for a file named after the
+           soname. check_lib_match() requires that name anyway, so opening
+           every other library in the directory could never find a match. */
+        return check_lib_match(sysroot_libdir, soname, soname, match64, match32);
 }
 
 /* Read the given ldconf file(s) (within the sysroot, can be a glob pattern) to
